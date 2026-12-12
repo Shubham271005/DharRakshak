@@ -29,6 +29,19 @@ DharRakshak is an AI crop assistant for Indian farmers. A farmer photographs a l
 
 ---
 
+## Call DharRakshak from a keypad phone
+
+The caller dials a Twilio voice number, presses **1 for Hindi** (default) or **2 for English**, and speaks. Try “मेरे गेहूं की पत्तियां पीली हो रही हैं। क्या देखूं?” After the spoken reply, ask a follow-up, press **1** to replay or **0** to hang up. The caller needs only an ordinary voice call. Confirm that the demo handset can reach the chosen number and check calling charges.
+
+The phone service runs separately from the website. Twilio handles speech recognition and playback. The existing Groq chatbot receives the transcript and conversation history without a saved farmer profile. No caller photos, local weather or loan records are available. The demo keeps up to ten questions per call in memory for up to ten minutes and uses a single worker.
+
+1. With Python 3.11+ in your virtual environment, run `python -m pip install -r requirements-phone.txt`. The photo model and frontend are optional for phone calls.
+2. Start a public HTTPS tunnel to port 8090 (for example, `ngrok http 8090`). In the repo's ignored `.env`, set `PHONE_PUBLIC_URL` to the exact HTTPS origin, `TWILIO_AUTH_TOKEN` to the number owner's Twilio account auth token, and `GROQ_API_KEY` to your Groq key.
+3. Run `python -m uvicorn backend.phone:app --host 127.0.0.1 --port 8090 --workers 1`. Restart after changing the environment.
+4. In Twilio Console, open the voice number's configuration. Set **A call comes in** to **Webhook**, HTTP **POST**, at `https://YOUR-HOST/phone/start`. Set **Call status changes** to HTTP **POST** at `https://YOUR-HOST/phone/end` for cleanup on disconnect. Save and dial. Update both URLs and the environment when the tunnel hostname changes.
+
+For a rehearsal without a phone number or credentials, install pytest and run `python -m pytest --noconftest tests/test_phone.py -q`. This simulates signed Twilio callbacks and checks the generated spoken instructions with a simulated model response. A real call requires the provider account, reachable number and Groq key.
+
 ## First-time setup (once per laptop)
 
 You need **Python 3.11+**, **Node.js 20+** and internet for the first setup.

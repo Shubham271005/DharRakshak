@@ -29,3 +29,4 @@ python-dotenv>=1.0       # loads API keys from .env
 
 # Testing
 pytest>=8
+twilio>=9,<10             # inbound phone demo and webhook tests
