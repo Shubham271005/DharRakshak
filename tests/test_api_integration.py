@@ -24,6 +24,7 @@ from backend.services import ratelimit
 from shared.contract import SUPPORTED_LANGUAGES
 from tests.conftest import PNG_SIGNATURE
 
+pytestmark = pytest.mark.usefixtures("demo_records")
 DEMO_CROP = "crop-demo-001"
 
 

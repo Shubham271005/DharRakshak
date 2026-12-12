@@ -28,6 +28,7 @@ What's real vs. placeholder so far:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -35,7 +36,7 @@ import re
 from backend import config  # noqa: F401  (loads .env before anything reads keys)
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -45,7 +46,7 @@ from backend.db import init_db
 from backend.ml import classifier as clf
 from backend.pipeline import run_analysis
 from backend.services import chat as chat_service
-from backend.services import geocoding, llm, ratelimit, weather
+from backend.services import accounts, geocoding, llm, ratelimit, warnings, weather
 
 log = logging.getLogger("dharrakshak")
 from shared.contract import (
@@ -75,7 +76,12 @@ async def lifespan(_app: FastAPI):
         except clf.ModelNotAvailable as err:
             # The API still starts; /analyze returns 503 until the model exists.
             log.warning("Image model not available: %s", err)
-    yield
+    worker = asyncio.create_task(warnings.deliver())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
 
 
 app = FastAPI(
@@ -185,10 +191,10 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB is plenty for a phone photo
 
 
-def _require_crop(crop_id: str) -> CropProfile:
+def _require_crop(crop_id: str, owner: str) -> CropProfile:
     """Return the crop or stop the request with a 404."""
     crop = repository.get_crop(crop_id)
-    if crop is None:
+    if crop is None or (owner is not None and crop.farmer_id != owner):
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Crop '{crop_id}' not found")
     return crop
 
@@ -257,9 +263,11 @@ def _resolve_coordinates(form: CropProfileCreate, current: CropProfile | None = 
 
 
 @router.post("/crops", response_model=CropProfile, status_code=status.HTTP_201_CREATED, tags=["crops"])
-def create_crop(new_crop: CropProfileCreate) -> CropProfile:
+def create_crop(new_crop: CropProfileCreate, owner: str = Depends(accounts.require_account)) -> CropProfile:
     """Register a new farmer + crop from the registration form. The location
     is geocoded unless the app sends GPS coordinates."""
+    if owner is not None:
+        new_crop.farmer_id = owner
     lat, lon = _resolve_coordinates(new_crop)
     try:
         return repository.create_crop(new_crop, lat, lon)
@@ -268,22 +276,22 @@ def create_crop(new_crop: CropProfileCreate) -> CropProfile:
 
 
 @router.get("/crops", response_model=list[CropListItem], tags=["crops"])
-def list_crops() -> list[CropListItem]:
-    """All crops on this device (newest first) with a summary of their leaf
+def list_crops(owner: str = Depends(accounts.require_account)) -> list[CropListItem]:
+    """The signed-in farmer's crops (newest first) with a summary of their leaf
     checks — powers the "My crops" list and the crop switcher."""
-    return repository.list_crops()
+    return repository.list_crops(owner)
 
 
 @router.get("/crops/{crop_id}", response_model=CropProfile, tags=["crops"])
-def get_crop(crop_id: str) -> CropProfile:
-    return _require_crop(crop_id)
+def get_crop(crop_id: str, owner: str = Depends(accounts.require_account)) -> CropProfile:
+    return _require_crop(crop_id, owner)
 
 
 @router.put("/crops/{crop_id}", response_model=CropProfile, tags=["crops"])
-def update_crop(crop_id: str, changes: CropProfileCreate) -> CropProfile:
+def update_crop(crop_id: str, changes: CropProfileCreate, owner: str = Depends(accounts.require_account)) -> CropProfile:
     """Edit an existing crop profile (keeps the same crop_id and history).
     The location is only looked up again if its name changed."""
-    current = _require_crop(crop_id)
+    current = _require_crop(crop_id, owner)
     lat, lon = _resolve_coordinates(changes, current)
     updated = repository.update_crop(crop_id, changes, lat, lon)
     if updated is None:
@@ -292,10 +300,10 @@ def update_crop(crop_id: str, changes: CropProfileCreate) -> CropProfile:
 
 
 @router.get("/crops/{crop_id}/weather", response_model=Weather, tags=["crops"])
-def crop_weather(crop_id: str) -> Weather:
+def crop_weather(crop_id: str, owner: str = Depends(accounts.require_account)) -> Weather:
     """Real recent + forecast weather at the crop's location (Open-Meteo).
     503 if the weather service can't be reached — never made-up numbers."""
-    crop = _require_crop(crop_id)
+    crop = _require_crop(crop_id, owner)
     result = weather.get_weather(crop.location.latitude, crop.location.longitude)
     if result is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Weather is unavailable right now. Please try again.")
@@ -311,11 +319,12 @@ async def analyze(
     crop_id: str,
     request: Request,
     image: UploadFile = File(..., description="Leaf photo (JPEG/PNG/WebP)"),
+    owner: str = Depends(accounts.require_account),
 ) -> AnalysisResult:
     """Upload a leaf photo and get predictions, real weather, a risk estimate,
     ranked action cards and a "Why?" explanation."""
     _rate_limit(request, "analyze")
-    crop = _require_crop(crop_id)
+    crop = _require_crop(crop_id, owner)
 
     if image.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
@@ -338,13 +347,13 @@ async def analyze(
         result = await run_in_threadpool(run_analysis, crop, data, classifier)
     except clf.InvalidImage as err:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(err)) from err
-    return repository.save_analysis(result)
+    return repository.save_analysis(result, crop if owner is not None else None)
 
 
 @router.get("/crops/{crop_id}/history", response_model=list[AnalysisResult], tags=["analysis"])
-def history(crop_id: str) -> list[AnalysisResult]:
+def history(crop_id: str, owner: str = Depends(accounts.require_account)) -> list[AnalysisResult]:
     """All analyses for this crop, newest first (powers 'track progress')."""
-    _require_crop(crop_id)
+    _require_crop(crop_id, owner)
     return repository.list_analyses(crop_id)
 
 
@@ -353,10 +362,10 @@ def history(crop_id: str) -> list[AnalysisResult]:
 # ---------------------------------------------------------------------------
 
 @router.get("/crops/{crop_id}/loan", response_model=LoanSummary, tags=["finance"])
-def loan(crop_id: str) -> LoanSummary:
+def loan(crop_id: str, owner: str = Depends(accounts.require_account)) -> LoanSummary:
     """Loan status, dues, missing documents and schemes. Always mock data.
     404 when the farmer has no loan records (e.g. a newly registered farmer)."""
-    _require_crop(crop_id)
+    _require_crop(crop_id, owner)
     summary = repository.get_loan_summary(crop_id)
     if summary is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No loan records for this farmer yet.")
@@ -364,11 +373,11 @@ def loan(crop_id: str) -> LoanSummary:
 
 
 @router.put("/crops/{crop_id}/loan/documents/{code}", response_model=LoanSummary, tags=["finance"])
-def update_document(crop_id: str, code: str, update: DocumentUpdate) -> LoanSummary:
+def update_document(crop_id: str, code: str, update: DocumentUpdate, owner: str = Depends(accounts.require_account)) -> LoanSummary:
     """Tick or untick a checklist document. Returns the updated summary, so
     the missing list and progress refresh immediately. (Mock data — this
     records what the farmer has handed to the bank; it is not sent anywhere.)"""
-    _require_crop(crop_id)
+    _require_crop(crop_id, owner)
     summary = repository.set_document_submitted(crop_id, code, update.submitted)
     if summary is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No document '{code}' on this farmer's loan checklist.")
@@ -380,12 +389,12 @@ def update_document(crop_id: str, code: str, update: DocumentUpdate) -> LoanSumm
 # ---------------------------------------------------------------------------
 
 @router.post("/chat", response_model=ChatReply, tags=["chat"])
-def chat(request: Request, body: ChatRequest) -> ChatReply:
+def chat(request: Request, body: ChatRequest, owner: str = Depends(accounts.require_account)) -> ChatReply:
     """Ask a question about the crop or loan, in any supported language. The
     answer is grounded in this farmer's saved data. If the LLM is unavailable,
     a saved demo answer is returned with `is_fallback: true`."""
     _rate_limit(request, "chat")
-    crop = _require_crop(body.crop_id)
+    crop = _require_crop(body.crop_id, owner)
     return chat_service.answer(body, crop)
 
 
@@ -406,6 +415,7 @@ STT_LANGUAGES = {"en", "hi", "mr", "pa"}
 @router.post("/voice/transcribe", response_model=VoiceTranscript, tags=["chat"])
 async def transcribe(
     request: Request,
+    _owner: str = Depends(accounts.require_account),
     audio: UploadFile = File(..., description="Recorded question (webm/ogg/wav/mp3/m4a)"),
     lang: str = Form("hi", description="Expected language: en, hi, mr or pa (use 'hi' for Haryanvi/Bhojpuri)"),
 ) -> VoiceTranscript:
@@ -431,3 +441,4 @@ async def transcribe(
 
 
 app.include_router(router)
+app.include_router(accounts.router)

@@ -16,6 +16,7 @@ from backend.main import app
 from backend.ml import classifier as clf
 from backend.sample_store import sample
 
+pytestmark = pytest.mark.usefixtures("demo_records")
 DEMO_CROP = sample().crop_profile.crop_id
 
 # A real (1×1 pixel) PNG so upload tests send genuine image bytes.

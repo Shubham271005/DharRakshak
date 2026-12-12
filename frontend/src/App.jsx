@@ -11,7 +11,8 @@
  */
 import { IndianRupee, LayoutDashboard, Leaf, MessageCircle, Sprout } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ApiError, demoCropId, getCropProfile } from './api/client.js'
+import { demoCropId, isMockMode } from './api/client.js'
+import Account from './screens/Account.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { BottomNav, MobileHeader, Sidebar } from './components/Sidebar.jsx'
 import AnalysisScreen from './screens/AnalysisScreen.jsx'
@@ -36,37 +37,22 @@ const screenFromHash = () => {
   return SCREENS.some((s) => s.id === id) ? id : 'dashboard'
 }
 
-// The selected crop is remembered in this browser so a refresh keeps it.
-const CROP_KEY = 'dharrakshak.crop'
-const savedCropId = () => {
-  try {
-    return localStorage.getItem(CROP_KEY) || demoCropId()
-  } catch {
-    return demoCropId()
-  }
+export default function App() {
+  if (isMockMode()) return <Workspace initialCrop={demoCropId()} />
+  return <Account Workspace={Workspace} />
 }
 
-export default function App() {
+function Workspace({ initialCrop, accountBar }) {
   const [screenId, setScreenId] = useState(screenFromHash)
-  const [cropId, setCropId] = useState(savedCropId)
+  const [cropId, setCropId] = useState(initialCrop)
 
   useEffect(() => {
     try {
-      localStorage.setItem(CROP_KEY, cropId)
+      sessionStorage.setItem('dharrakshak.crop', cropId)
     } catch {
       /* storage blocked — the choice just won't survive a refresh */
     }
   }, [cropId])
-
-  // If the remembered crop no longer exists (e.g. after scripts/reset_db.py),
-  // fall back to the demo crop instead of showing errors everywhere.
-  useEffect(() => {
-    if (cropId === demoCropId()) return
-    getCropProfile(cropId).catch((err) => {
-      if (err instanceof ApiError && err.status === 404) setCropId(demoCropId())
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Keep the URL and the screen in sync (also handles browser Back/Forward).
   useEffect(() => {
@@ -87,6 +73,7 @@ export default function App() {
       <div className="min-w-0 flex-1">
         <MobileHeader />
         <main className="mx-auto w-full max-w-[1760px] px-4 pb-24 pt-4 md:px-6 md:pb-8 md:pt-6 xl:px-10">
+          {accountBar}
           {/* `key` resets the error boundary when you switch screens */}
           <ErrorBoundary key={screenId}>
             <Component cropId={cropId} onCropChange={setCropId} onNavigate={setScreenId} />

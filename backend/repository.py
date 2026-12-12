@@ -21,6 +21,7 @@ from datetime import date, datetime, timezone
 from backend.db import connect
 from backend.engines.content import load
 from backend.sample_store import sample
+from backend.services import warnings
 from shared.contract import (
     AnalysisResult,
     CropListItem,
@@ -134,14 +135,11 @@ def create_crop(new: CropProfileCreate, lat: float, lon: float) -> CropProfile:
     return get_crop(crop_id)  # type: ignore[return-value]
 
 
-def list_crops() -> list[CropListItem]:
-    """Every crop on this device, newest first, with a summary of its checks.
-
-    The app has no login yet (one device = one household), so "my crops" is
-    every crop in the database. With accounts, filter by farmer_id here.
-    """
+def list_crops(owner: str | None = None) -> list[CropListItem]:
+    """Crops and check summaries, newest first."""
     with connect() as conn:
-        rows = conn.execute(f"{_CROP_SELECT} ORDER BY c.created_at DESC, c.rowid DESC").fetchall()
+        rows = conn.execute(f"""{_CROP_SELECT} WHERE (? IS NULL OR c.farmer_id=?)
+                               ORDER BY c.created_at DESC, c.rowid DESC""", (owner, owner)).fetchall()
         stats = {
             r["crop_id"]: r
             for r in conn.execute(
@@ -198,7 +196,7 @@ def update_crop(crop_id: str, changes: CropProfileCreate, lat: float, lon: float
 # F1–F4 — analyses
 # ---------------------------------------------------------------------------
 
-def save_analysis(result: AnalysisResult) -> AnalysisResult:
+def save_analysis(result: AnalysisResult, crop: CropProfile | None = None) -> AnalysisResult:
     with connect() as conn:
         conn.execute(
             """INSERT INTO analyses (analysis_id, crop_id, created_at, top_label, risk_level, is_demo, result_json)
@@ -207,6 +205,8 @@ def save_analysis(result: AnalysisResult) -> AnalysisResult:
              result.predictions[0].label, result.risk.level.value, int(result.is_demo),
              result.model_dump_json()),
         )
+        if crop is not None:
+            warnings.record(conn, crop, result)
     return result
 
 

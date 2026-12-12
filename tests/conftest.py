@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from backend.services import accounts
 from backend.ml import classifier as clf
 from backend.services import geocoding, llm, ratelimit, weather
 from shared.contract import Prediction
@@ -60,8 +61,15 @@ def db_file(tmp_path, monkeypatch):
     """Point the backend at a fresh temporary database file."""
     path = tmp_path / "test.sqlite3"
     monkeypatch.setenv("DHARRAKSHAK_DB", str(path))
+    monkeypatch.delenv("TWILIO_MESSAGING_SERVICE_SID", raising=False)
     monkeypatch.setenv("DHARRAKSHAK_PRELOAD_MODEL", "0")  # don't load the real model in API tests
     return path
+
+
+@pytest.fixture
+def demo_records(monkeypatch):
+    """Only legacy API suites exercise the unaffiliated sample records."""
+    monkeypatch.setitem(app.dependency_overrides, accounts.require_account, lambda: None)
 
 
 @pytest.fixture

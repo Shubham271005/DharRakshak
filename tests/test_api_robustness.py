@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from backend import config, repository
 from backend.main import app
 
+pytestmark = pytest.mark.usefixtures("demo_records")
 DEMO_CROP = "crop-demo-001"
 # The fake classifier only needs a valid PNG signature; 64 bytes is plenty.
 TINY_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64

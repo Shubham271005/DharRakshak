@@ -69,6 +69,14 @@ cp .env.example .env                      # then open .env and paste your Groq k
 cd frontend && npm install && cd ..
 ```
 
+## Farmer login and nearby warnings
+
+Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` in the backend environment. Sign in with an Indian mobile number and the SMS code. On trial, use verified recipients. Sessions last up to seven days in the same browser tab. Existing demo records stay separate from phone accounts.
+
+After sign-in, choose GPS at the farm or enter a village for nearby alerts. You can skip or change this later. Register a crop and check a leaf. Two different participating accounts with matching crop and condition labels within 5 km and 72 hours trigger an estimated warning when live weather is available. The system excludes uncertain, mismatched, healthy and demo results. It uses the existing rain, humidity and heat rules and limits each condition to one warning per recipient per 24 hours.
+
+Warnings appear in the app. For SMS delivery, set `TWILIO_MESSAGING_SERVICE_SID` only when a sender supporting custom messages is available and messaging costs are authorized. Only farmers who opt in receive texts. Leave it empty for the free trial. Use persistent SQLite storage to retain accounts and warnings across deployments.
+
 ## Run the app
 
 **macOS / Linux, one command:**
@@ -85,7 +93,7 @@ uvicorn backend.main:app --port 8000
 
 # Terminal 2: frontend
 cd frontend
-echo VITE_API_MODE=api > .env             # use the real backend (delete .env for sample-data mode)
+echo VITE_API_MODE=api > .env             # use mock for offline sample-data mode
 npm run dev                               # opens http://localhost:5173
 ```
 

@@ -73,14 +73,20 @@ const toForm = (p) => ({
   area_acres: p.area_acres, location_name: p.location.name, stage: p.stage, latitude: null, longitude: null,
 })
 
-function CropForm({ profile, cropId, onSaved }) {
+export function CropForm({ profile, cropId, onSaved, location }) {
   const { lang, t } = useLanguage()
-  const [form, setForm] = useState(() => toForm(profile))
+  const [form, setForm] = useState(() => profile ? toForm(profile) : {
+    farmer_name: '', crop_type: 'tomato', variety: '', sowing_date: '', area_acres: '', stage: 'seedling',
+    location_name: location.village || (location.latitude != null ? t('location') : ''),
+    latitude: location.latitude, longitude: location.longitude,
+  })
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState(null) // {tone, text}
   const [locating, setLocating] = useState(false)
 
-  useEffect(() => setForm(toForm(profile)), [profile])
+  useEffect(() => {
+    if (profile) setForm(toForm(profile))
+  }, [profile])
   const set = (field) => (e) =>
     setForm((f) => ({ ...f, [field]: e.target.value, ...(field === 'location_name' ? { latitude: null, longitude: null } : {}) }))
 
@@ -123,7 +129,7 @@ function CropForm({ profile, cropId, onSaved }) {
   }
 
   return (
-    <Card title={t('edit_crop')} icon={Save}>
+    <Card title={t(profile ? 'edit_crop' : 'register_new')} icon={Save}>
       <form onSubmit={(e) => { e.preventDefault(); save(false) }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label={t('farmer_name')}>
           <input className={INPUT_CLASS} value={form.farmer_name} onChange={set('farmer_name')} required />
@@ -159,8 +165,8 @@ function CropForm({ profile, cropId, onSaved }) {
         </div>
         {message && <Notice tone={message.tone} className="sm:col-span-2 lg:col-span-3">{message.text}</Notice>}
         <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
-          <Button type="submit" icon={Save} disabled={saving}>{saving ? t('saving') : t('save_changes')}</Button>
-          <Button variant="secondary" onClick={() => save(true)} disabled={saving}>{t('register_new')}</Button>
+          <Button type="submit" icon={Save} disabled={saving}>{saving ? t('saving') : t(profile ? 'save_changes' : 'register_new')}</Button>
+          {profile && <Button variant="secondary" onClick={() => save(true)} disabled={saving}>{t('register_new')}</Button>}
         </div>
       </form>
     </Card>

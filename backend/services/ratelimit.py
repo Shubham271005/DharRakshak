@@ -39,6 +39,8 @@ WINDOW_SECONDS = 60.0
 LIMITS: dict[str, tuple[int, int]] = {
     "analyze": (30, 200),
     "chat": (30, 200),
+    "otp_send": (5, 20),
+    "otp_check": (15, 60),
     "transcribe": (15, 100),
 }
 

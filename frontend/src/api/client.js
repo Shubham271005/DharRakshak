@@ -6,17 +6,17 @@
  * shared/contract.py (see docs/CONTRACT.md).
  *
  * Two modes, set by VITE_API_MODE in frontend/.env:
- *   "mock" (default) — returns data from ../shared/sample_data.json after a
+ *   "mock" — returns data from ../shared/sample_data.json after a
  *                      short fake delay, so loading states are visible.
  *                      No backend needed.
- *   "api"            — calls the FastAPI backend at /api/... (Vite forwards
+ *   "api" (default) — calls the FastAPI backend at /api/... (Vite forwards
  *                      it to http://localhost:8000).
  *
  * Switching modes never changes the screens.
  */
 import sample from '../../../shared/sample_data.json'
 
-export const API_MODE = import.meta.env.VITE_API_MODE === 'api' ? 'api' : 'mock'
+export const API_MODE = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'api'
 export const isMockMode = () => API_MODE === 'mock'
 // Where the backend lives. Empty = same site (local dev: Vite forwards /api to
 // :8000). In production set VITE_API_BASE, e.g. https://<user>-dharrakshak-api.hf.space
@@ -46,11 +46,18 @@ const mockReturn = async (value) => {
 async function request(path, options = {}) {
   let response
   try {
-    response = await fetch(`${API_BASE}/api${path}`, options)
+    const headers = new Headers(options.headers)
+    const token = sessionStorage.getItem('dharrakshak.session')
+    if (token) headers.set('Authorization', 'Bearer ' + token)
+    response = await fetch(`${API_BASE}/api${path}`, { ...options, headers })
   } catch {
     throw new ApiError('Cannot reach the DharRakshak server. Is the backend running on port 8000?')
   }
   if (!response.ok) {
+    if (response.status === 401) {
+      sessionStorage.removeItem('dharrakshak.session')
+      window.dispatchEvent(new Event('session-ended'))
+    }
     // FastAPI puts the reason in `detail` (a string, or a list for 422 errors).
     let message = `Request failed (${response.status})`
     try {
@@ -77,6 +84,12 @@ const postJSON = (path, body) =>
 // ---------------------------------------------------------------------------
 
 /** The crop used throughout the demo. */
+export const sendCode = (phone) => postJSON('/account/send', { phone })
+export const verifyCode = (phone, code) => postJSON('/account/verify', { phone, code })
+export const getAccount = () => request('/account/me')
+export const savePreferences = (body) => postJSON('/account/preferences', body)
+export const logout = () => postJSON('/account/logout', {})
+
 export const demoCropId = () => sample.crop_profile.crop_id
 
 /** {status: "ok", stage: "..."} — used for the connection badge in api mode. */

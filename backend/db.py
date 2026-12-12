@@ -46,6 +46,30 @@ CREATE TABLE IF NOT EXISTS farmers (
     created_at          TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS accounts (
+    farmer_id TEXT PRIMARY KEY REFERENCES farmers ON DELETE CASCADE,
+    phone TEXT UNIQUE NOT NULL,
+    latitude REAL, longitude REAL, village TEXT DEFAULT '',
+    sms INTEGER DEFAULT 0, configured INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS challenges (
+    phone TEXT PRIMARY KEY, started INTEGER, attempts INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    hash TEXT PRIMARY KEY, farmer_id TEXT REFERENCES accounts ON DELETE CASCADE, expires INTEGER
+);
+CREATE TABLE IF NOT EXISTS reports (
+    analysis_id TEXT PRIMARY KEY REFERENCES analyses ON DELETE CASCADE,
+    farmer_id TEXT REFERENCES accounts ON DELETE CASCADE,
+    label TEXT, latitude REAL, longitude REAL, created INTEGER
+);
+CREATE INDEX IF NOT EXISTS report_time ON reports(label,created);
+CREATE TABLE IF NOT EXISTS warnings (
+    id INTEGER PRIMARY KEY, farmer_id TEXT REFERENCES accounts ON DELETE CASCADE,
+    label TEXT, created INTEGER, message TEXT, delivery TEXT, attempts INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS warning_time ON warnings(farmer_id,label,created);
+
 CREATE TABLE IF NOT EXISTS crops (
     crop_id                 TEXT PRIMARY KEY,
     farmer_id               TEXT NOT NULL REFERENCES farmers(farmer_id) ON DELETE CASCADE,
