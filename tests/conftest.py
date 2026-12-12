@@ -62,6 +62,7 @@ def db_file(tmp_path, monkeypatch):
     path = tmp_path / "test.sqlite3"
     monkeypatch.setenv("DHARRAKSHAK_DB", str(path))
     monkeypatch.delenv("TWILIO_MESSAGING_SERVICE_SID", raising=False)
+    monkeypatch.delenv("TWILIO_SMS_FROM", raising=False)
     monkeypatch.setenv("DHARRAKSHAK_PRELOAD_MODEL", "0")  # don't load the real model in API tests
     return path
 

@@ -17,6 +17,16 @@ WINDOW = 72 * 3600
 COOLDOWN = 24 * 3600
 
 
+def sms_sender():
+    """Who sends alert SMS: a Messaging Service, or (e.g. on a Twilio trial,
+    where Messaging Services are unavailable) a plain Twilio number."""
+    if os.getenv("TWILIO_MESSAGING_SERVICE_SID"):
+        return {"MessagingServiceSid": os.environ["TWILIO_MESSAGING_SERVICE_SID"]}
+    if os.getenv("TWILIO_SMS_FROM"):
+        return {"From": os.environ["TWILIO_SMS_FROM"]}
+    return None
+
+
 def nearby(lat, lon, row):
     if row["latitude"] is None:
         return False
@@ -78,16 +88,16 @@ def record(db, crop, result):
                                  AND w.label=? AND w.created>?)""", (crop.farmer_id, info.label, now - COOLDOWN))
     for row in recipients.fetchall():
         if nearby(lat, lon, row):
-            delivery = "pending" if row["sms"] and os.getenv("TWILIO_MESSAGING_SERVICE_SID") else "in_app"
+            delivery = "pending" if row["sms"] and sms_sender() else "in_app"
             db.execute("INSERT INTO warnings(farmer_id,label,created,message,delivery) VALUES (?,?,?,?,?)",
                        (row["farmer_id"], info.label, now, warning_text(facts, row["preferred_language"]), delivery))
 
 
 def deliver_one():
-    service = os.getenv("TWILIO_MESSAGING_SERVICE_SID")
+    sender = sms_sender()
     account = os.getenv("TWILIO_ACCOUNT_SID")
     token = os.getenv("TWILIO_AUTH_TOKEN")
-    if not all((service, account, token)):
+    if not all((sender, account, token)):
         return False
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -100,7 +110,7 @@ def deliver_one():
     try:
         response = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{account}/Messages.json",
                               auth=(account, token), timeout=10,
-                              data={"MessagingServiceSid": service, "To": item["phone"], "Body": item["message"]})
+                              data={**sender, "To": item["phone"], "Body": item["message"]})
         status = "accepted" if response.is_success else "failed"
     except httpx.HTTPError:
         # An ambiguous network failure may already have queued the SMS.

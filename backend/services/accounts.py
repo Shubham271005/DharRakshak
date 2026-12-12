@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.db import connect
-from backend.services import geocoding, ratelimit
+from backend.services import geocoding, ratelimit, warnings
 
 router = APIRouter(prefix="/api/account")
 
@@ -156,7 +156,7 @@ def profile(owner: str = Depends(require_account)):
     user = dict(row)
     is_demo = user.pop("phone") == DEMO_PHONE
     return {**user, "demo": is_demo, "alerts": [dict(a) for a in alerts],
-            "sms_available": bool(os.getenv("TWILIO_MESSAGING_SERVICE_SID"))}
+            "sms_available": warnings.sms_sender() is not None}
 
 
 @router.post("/preferences")

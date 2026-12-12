@@ -133,3 +133,20 @@ def test_demo_login(signed_api, monkeypatch):
     again = {"Authorization": "Bearer " + client.post("/api/account/demo").json()["token"]}
     assert client.get("/api/account/me", headers=again).json()["configured"] == 0
     assert not client.get("/api/account/me", headers=farm(client, 1, 29)[0]).json()["demo"]
+
+
+def test_alert_sms_from_plain_number(signed_api, monkeypatch):
+    """A Twilio trial has no Messaging Services: alerts go From a plain number."""
+    client = signed_api
+    reporter, nearby_farmer = farm(client, 1, 29), farm(client, 2, 29.01)
+    assert not client.get("/api/account/me", headers=nearby_farmer[0]).json()["sms_available"]
+    monkeypatch.setenv("TWILIO_SMS_FROM", "+15550001111")
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "fake")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "fake")
+    assert client.get("/api/account/me", headers=nearby_farmer[0]).json()["sms_available"]
+    sent = []
+    monkeypatch.setattr(warnings.httpx, "post", lambda url, **kw: sent.append(kw["data"]) or warnings.httpx.Response(201))
+    check(client, reporter)
+    while warnings.deliver_one():
+        pass
+    assert sent == [{"From": "+15550001111", "To": "+919000000002", "Body": sent[0]["Body"]}]
