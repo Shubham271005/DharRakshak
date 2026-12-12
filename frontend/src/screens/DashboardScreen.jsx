@@ -210,10 +210,10 @@ export default function DashboardScreen({ cropId, onCropChange, onNavigate }) {
             <p className="text-sm font-bold text-white">{t('helpline_title')}</p>
             <p className="mt-1 text-xs leading-relaxed text-cream/85">{t('helpline_trial')}</p>
           </div>
-          <a href="tel:+17372508034" dir="ltr"
+          <a href="tel:+19807464169" dir="ltr"
             className="inline-flex min-h-11 items-center gap-2 rounded-full bg-cream px-4 font-bold text-forest transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             <PhoneCall className="h-4 w-4" aria-hidden />
-            +1 737 250 8034
+            +1 980 746 4169
           </a>
         </div>
       </header>

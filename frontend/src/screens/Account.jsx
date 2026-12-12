@@ -99,8 +99,8 @@ function Login({ onLogin }) {
             <button type="button" disabled={busy} onClick={event => submit(event, true)}>{t('otp_again')}</button>
           </div>}
         </form>
-        <a href="tel:+17372508034" className="mt-7 block text-center text-sm text-cream">
-          {t('helpline_title')} <strong className="block py-1 text-lg">+1 737 250 8034</strong>
+        <a href="tel:+19807464169" className="mt-7 block text-center text-sm text-cream">
+          {t('helpline_title')} <strong className="block py-1 text-lg">+1 980 746 4169</strong>
           <span className="text-xs text-cream/80">{t('helpline_trial')}</span>
         </a>
       </div>
