@@ -1,4 +1,6 @@
 {
+  "helpline_title": "फसल की सलाह के लिए हिंदी या अंग्रेज़ी में कॉल करें",
+  "helpline_trial": "डेमो के लिए सिर्फ़ सत्यापित नंबरों से कॉल करें। अंतरराष्ट्रीय कॉल का शुल्क लग सकता है।",
   "_about": "UI labels (hi). Keys must match the other language file; tests/test_i18n.py checks this and that every t('key') used in the frontend exists.",
   "app_name": "धररक्षक",
   "app_tagline": "फसल के लक्षणों से बेहतर खेती के फैसलों तक",

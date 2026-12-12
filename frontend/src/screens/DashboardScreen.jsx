@@ -5,7 +5,7 @@
  * Quick questions open the chat with the question already sent
  * (handed over through sessionStorage key "chat.pending").
  */
-import { ArrowRight, Calendar, Camera, Info, Ruler, CloudRain, Droplets, FileCheck2, Leaf, MapPin, MessageCircle, Sprout, Thermometer } from 'lucide-react'
+import { ArrowRight, Calendar, Camera, Info, Ruler, CloudRain, Droplets, FileCheck2, Leaf, MapPin, MessageCircle, PhoneCall, Sprout, Thermometer } from 'lucide-react'
 import { getCropProfile, getLatestAnalysis, getLoanSummary, getWeather } from '../api/client.js'
 import { useApiData } from '../api/useApiData.js'
 import { CropSwitcher } from '../components/CropPicker.jsx'
@@ -204,6 +204,17 @@ export default function DashboardScreen({ cropId, onCropChange, onNavigate }) {
               <Camera className="h-4 w-4" />{t('check_leaf_cta')}
             </button>
           </div>
+        </div>
+        <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/20 pt-4">
+          <div>
+            <p className="text-sm font-bold text-white">{t('helpline_title')}</p>
+            <p className="mt-1 text-xs leading-relaxed text-cream/85">{t('helpline_trial')}</p>
+          </div>
+          <a href="tel:+17372508034" dir="ltr"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-cream px-4 font-bold text-forest transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+            <PhoneCall className="h-4 w-4" aria-hidden />
+            +1 737 250 8034
+          </a>
         </div>
       </header>
       {loading && !profile && <Loading />}

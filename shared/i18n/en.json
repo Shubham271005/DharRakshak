@@ -1,4 +1,6 @@
 {
+  "helpline_title": "Call for crop advice in Hindi or English",
+  "helpline_trial": "Demo for verified callers only. International call rates may apply.",
   "_about": "UI labels (en). Keys must match the other language file; tests/test_i18n.py checks this and that every t('key') used in the frontend exists.",
   "app_name": "DharRakshak",
   "app_tagline": "From crop symptoms to smarter farming decisions",
