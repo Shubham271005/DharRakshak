@@ -442,3 +442,13 @@ async def transcribe(
 
 app.include_router(router)
 app.include_router(accounts.router)
+
+# Inbound phone helpline: Twilio webhooks at /phone/... served by this same
+# backend, so the helpline is online whenever the API is. Needs
+# PHONE_PUBLIC_URL (this backend's public origin) and TWILIO_AUTH_TOKEN.
+try:
+    from backend import phone
+except ImportError:  # twilio not installed
+    log.warning("twilio is not installed; the phone helpline routes are off.")
+else:
+    app.include_router(phone.app.router)

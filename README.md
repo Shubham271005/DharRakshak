@@ -35,6 +35,10 @@ The caller dials a Twilio voice number, presses **1 for Hindi** (default) or **2
 
 The phone service runs separately from the website. Twilio handles speech recognition and playback. The existing Groq chatbot receives the transcript and conversation history without a saved farmer profile. No caller photos, local weather or loan records are available. The demo keeps up to ten questions per call in memory for up to ten minutes and uses a single worker.
 
+**On Render (always on):** the main backend also serves the phone webhooks. Set `PHONE_PUBLIC_URL=https://dharrakshak-api.onrender.com` and `TWILIO_AUTH_TOKEN` on the Render service, then point the Twilio number's **A call comes in** to `https://dharrakshak-api.onrender.com/phone/start` and **Call status changes** to `.../phone/end` (both HTTP POST). The free plan sleeps when idle, so open the website a minute before a demo call.
+
+**On a laptop instead:**
+
 1. With Python 3.11+ in your virtual environment, run `python -m pip install -r requirements-phone.txt`. The photo model and frontend are optional for phone calls.
 2. Start a public HTTPS tunnel to port 8090 (for example, `ngrok http 8090`). In the repo's ignored `.env`, set `PHONE_PUBLIC_URL` to the exact HTTPS origin, `TWILIO_AUTH_TOKEN` to the number owner's Twilio account auth token, and `GROQ_API_KEY` to your Groq key.
 3. Run `python -m uvicorn backend.phone:app --host 127.0.0.1 --port 8090 --workers 1`. Restart after changing the environment.

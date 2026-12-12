@@ -119,3 +119,20 @@ def test_trial_clarifies_then_resolves(monkeypatch):
         assert "DharRakshak" in result.findall("Say")[1].text
         assert result.find("Gather/Say") is not None
         client.post(ask, data={"Digits": "0"})
+
+
+def test_main_backend_serves_phone(monkeypatch):
+    """The Render backend (backend.main) answers Twilio's signed webhook too."""
+    from backend.main import app
+
+    base = "https://dharrakshak-api.onrender.com"
+    monkeypatch.setenv("PHONE_PUBLIC_URL", base)
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "test")
+    client = TestClient(app)
+    data = {"CallSid": "CA-main"}
+    signature = RequestValidator("test").compute_signature(base + "/phone/start", data)
+    result = client.post("/phone/start", data=data, headers={"X-Twilio-Signature": signature})
+    assert result.status_code == 200
+    assert ElementTree.fromstring(result.content).find("Gather") is not None
+    assert client.post("/phone/start", data=data).status_code == 403  # unsigned
+    phone.calls.clear()

@@ -12,3 +12,4 @@ pillow>=10
 numpy>=1.26
 onnxruntime>=1.18
 opencv-python-headless>=4.9
+twilio>=9,<10           # phone helpline webhooks (/phone/...)
