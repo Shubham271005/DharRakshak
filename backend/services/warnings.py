@@ -1,4 +1,4 @@
-"""Match independent leaf checks and deliver nearby crop warnings."""
+"""Warn nearby farmers about confident disease detections and deliver the warnings."""
 import asyncio
 import logging
 import math
@@ -69,19 +69,15 @@ def record(db, crop, result):
                (result.analysis_id, crop.farmer_id, info.label, lat, lon, now))
     if not result.weather or result.weather.source.value != "open_meteo":
         return
-    matches = db.execute("""SELECT latitude,longitude FROM reports
-                            WHERE label=? AND farmer_id<>? AND created BETWEEN ? AND ?""",
-                         (info.label, crop.farmer_id, now - WINDOW, now))
-    neighbours = [row for row in matches if nearby(lat, lon, row)]
-    if not neighbours:
-        return
+    # One confident (not uncertain) detection is enough to warn every other
+    # farmer within RADIUS_KM; the reporter already sees their own result.
     facts = Facts(crop, info, prediction.confidence, False, False, result.weather)
     recipients = db.execute("""SELECT a.*, f.preferred_language FROM accounts a JOIN farmers f USING(farmer_id)
-                               WHERE a.latitude IS NOT NULL AND NOT EXISTS (
+                               WHERE a.latitude IS NOT NULL AND a.farmer_id<>? AND NOT EXISTS (
                                  SELECT 1 FROM warnings w WHERE w.farmer_id=a.farmer_id
-                                 AND w.label=? AND w.created>?)""", (info.label, now - COOLDOWN))
+                                 AND w.label=? AND w.created>?)""", (crop.farmer_id, info.label, now - COOLDOWN))
     for row in recipients.fetchall():
-        if nearby(lat, lon, row) or any(nearby(f["latitude"], f["longitude"], row) for f in neighbours):
+        if nearby(lat, lon, row):
             delivery = "pending" if row["sms"] and os.getenv("TWILIO_MESSAGING_SERVICE_SID") else "in_app"
             db.execute("INSERT INTO warnings(farmer_id,label,created,message,delivery) VALUES (?,?,?,?,?)",
                        (row["farmer_id"], info.label, now, warning_text(facts, row["preferred_language"]), delivery))

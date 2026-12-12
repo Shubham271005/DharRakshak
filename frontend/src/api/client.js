@@ -86,6 +86,7 @@ const postJSON = (path, body) =>
 /** The crop used throughout the demo. */
 export const sendCode = (phone) => postJSON('/account/send', { phone })
 export const verifyCode = (phone, code) => postJSON('/account/verify', { phone, code })
+export const demoLogin = () => postJSON('/account/demo', {})
 export const getAccount = () => request('/account/me')
 export const savePreferences = (body) => postJSON('/account/preferences', body)
 export const logout = () => postJSON('/account/logout', {})

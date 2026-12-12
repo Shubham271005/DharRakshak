@@ -1,6 +1,8 @@
 {
   "phone_login": "Sign in to DharRakshak",
   "otp_intro": "We’ll send a one-time code by SMS to verify your number.",
+  "demo_login": "Try demo",
+  "demo_note": "Demo account: nearby disease alerts appear in the app. Sign in with your mobile number to also get them by SMS.",
   "mobile_number": "Mobile number",
   "otp_send": "Send code",
   "otp_sent": "Code sent to",

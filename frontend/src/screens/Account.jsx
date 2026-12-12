@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, BellRing, LogOut, MapPin, Phone, Sprout } from 'lucide-react'
-import { getAccount, getCurrentPosition, listCrops, logout, savePreferences, sendCode, verifyCode } from '../api/client.js'
+import { ArrowRight, BellRing, LogOut, MapPin, Phone, PlayCircle, Sprout } from 'lucide-react'
+import { demoLogin, getAccount, getCurrentPosition, listCrops, logout, savePreferences, sendCode, verifyCode } from '../api/client.js'
 import { LanguageSelect } from '../components/Sidebar.jsx'
 import { Button, INPUT_CLASS, Loading } from '../components/ui.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
@@ -39,9 +39,30 @@ function Login({ onLogin }) {
     }
   }
 
+  async function demo() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await demoLogin()
+      sessionStorage.setItem(SESSION, result.token)
+      onLogin()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <main className="leaf-pattern flex min-h-dvh flex-col bg-gradient-to-br from-[#112f20] via-forest to-moss p-5">
-      <div className="flex justify-end"><LanguageSelect dark /></div>
+      <div className="flex items-center justify-end gap-2">
+        <LanguageSelect dark />
+        <button type="button" disabled={busy} onClick={demo}
+          className="flex items-center gap-1.5 rounded-full bg-leaf px-4 py-1.5 text-sm font-bold text-forest shadow-sm hover:bg-cream disabled:opacity-60">
+          <PlayCircle className="size-4" aria-hidden />{t('demo_login')}
+        </button>
+      </div>
       <div className="m-auto w-full max-w-md py-8">
         <div className="mb-7 flex items-center justify-center gap-3 text-2xl font-extrabold text-cream">
           <Sprout className="size-10 rounded-xl bg-leaf p-2 text-forest" />{t('app_name')}
@@ -116,11 +137,13 @@ function LocationForm({ account, onSave }) {
       <h1 className="text-2xl font-bold text-forest">{t('nearby_alerts')}</h1>
       <p className="my-4 text-sm text-muted">{t('location_explain')}</p>
       <fieldset disabled={busy} className="grid gap-4">
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1 accent-moss" checked={sms} onChange={e => setSms(e.target.checked)} />
-          {t('sms_optin')}
-        </label>
-        {!account.sms_available && <p className="text-xs text-muted">{t('alerts_trial')}</p>}
+        {account.demo ? <p className="rounded-xl bg-goldtint p-3 text-sm text-forest">{t('demo_note')}</p> : <>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1 accent-moss" checked={sms} onChange={e => setSms(e.target.checked)} />
+            {t('sms_optin')}
+          </label>
+          {!account.sms_available && <p className="text-xs text-muted">{t('alerts_trial')}</p>}
+        </>}
         <Button icon={MapPin} onClick={() => save('gps')}>{t('use_my_location')}</Button>
         <label className="text-sm font-semibold">{t('village_district')}
           <input className={INPUT_CLASS + ' mt-2'} value={village} onChange={e => setVillage(e.target.value)} />

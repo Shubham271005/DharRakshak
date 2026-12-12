@@ -108,6 +108,26 @@ def verify(body: Verification, request: Request):
     return {"token": token}
 
 
+DEMO_PHONE = "demo"  # placeholder; the demo account never receives SMS
+
+
+@router.post("/demo")
+def demo(request: Request):
+    """Sign in as the shared demo farmer (sample crop, loan and history), no OTP.
+    Location is asked again on every demo sign-in."""
+    from backend.repository import DEMO_FARMER_ID
+
+    limit(request, "otp_check")
+    now = int(time.time())
+    token = secrets.token_urlsafe(32)
+    with connect() as db:
+        db.execute("INSERT OR IGNORE INTO accounts(farmer_id,phone) VALUES (?,?)", (DEMO_FARMER_ID, DEMO_PHONE))
+        db.execute("UPDATE accounts SET configured=0, sms=0 WHERE farmer_id=?", (DEMO_FARMER_ID,))
+        db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
+        db.execute("INSERT INTO sessions VALUES (?,?,?)", (digest(token), DEMO_FARMER_ID, now + 86400))
+    return {"token": token}
+
+
 def require_account(request: Request):
     token = request.headers.get("authorization", "").removeprefix("Bearer ")
     with connect() as db:
@@ -129,11 +149,13 @@ def logout(request: Request):
 @router.get("/me")
 def profile(owner: str = Depends(require_account)):
     with connect() as db:
-        row = db.execute("SELECT latitude,longitude,village,sms,configured FROM accounts WHERE farmer_id=?",
+        row = db.execute("SELECT latitude,longitude,village,sms,configured,phone FROM accounts WHERE farmer_id=?",
                          (owner,)).fetchone()
         alerts = db.execute("""SELECT id,message,created FROM warnings WHERE farmer_id=? AND created>?
                                ORDER BY created DESC LIMIT 10""", (owner, time.time() - 72 * 3600)).fetchall()
-    return {**dict(row), "alerts": [dict(a) for a in alerts],
+    user = dict(row)
+    is_demo = user.pop("phone") == DEMO_PHONE
+    return {**user, "demo": is_demo, "alerts": [dict(a) for a in alerts],
             "sms_available": bool(os.getenv("TWILIO_MESSAGING_SERVICE_SID"))}
 
 
@@ -152,6 +174,10 @@ def preferences(body: Preferences, owner: str = Depends(require_account)):
     if body.sms and lat is None:
         raise HTTPException(422, "Choose a location for nearby alerts.")
     with connect() as db:
+        is_demo = db.execute("SELECT 1 FROM accounts WHERE farmer_id=? AND phone=?", (owner, DEMO_PHONE)).fetchone()
+        if is_demo:
+            body.sms = False  # no real number to text
+
         if not body.sms:
             db.execute("UPDATE warnings SET delivery='in_app' WHERE farmer_id=? AND delivery='pending'", (owner,))
         if lat is None:

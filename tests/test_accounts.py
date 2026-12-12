@@ -90,21 +90,46 @@ def test_weather_cluster(signed_api, fake_model, monkeypatch):
     monkeypatch.setenv("TWILIO_MESSAGING_SERVICE_SID", "fake")
     monkeypatch.setenv("TWILIO_ACCOUNT_SID", "fake")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "fake")
-    check(client, first)
-    check(client, first)
+    alerts = lambda farmer: client.get("/api/account/me", headers=farmer[0]).json()["alerts"]
+
+    # An uncertain detection warns nobody.
     fake_model.confidence = 0.1
-    check(client, second)
-    assert not client.get("/api/account/me", headers=neighbour[0]).json()["alerts"]
-    fake_model.confidence = 0.95
-    check(client, second)
     check(client, first)
-    for headers, _ in [first, second, neighbour, opted_out]:
-        messages = client.get("/api/account/me", headers=headers).json()["alerts"]
+    assert not any(alerts(f) for f in [first, second, neighbour, distant, opted_out])
+
+    # One confident detection warns every other farmer within 5 km, once.
+    fake_model.confidence = 0.95
+    check(client, first)
+    check(client, first)
+    for farmer in [second, neighbour, opted_out]:
+        messages = alerts(farmer)
         assert len(messages) == 1
         assert "Wet conditions" in messages[0]["message"]
-    assert not client.get("/api/account/me", headers=distant[0]).json()["alerts"]
+    assert not alerts(first)  # the reporter already sees their own result
+    assert not alerts(distant)
     while warnings.deliver_one():
         pass
-    assert sorted(sent) == ["+919000000001", "+919000000002", "+919000000003"]
+    assert sorted(sent) == ["+919000000002", "+919000000003"]  # opted-out farmer: in-app only
     with connect() as db:
-        assert db.execute("SELECT count(*) FROM warnings WHERE delivery='accepted'").fetchone()[0] == 3
+        assert db.execute("SELECT count(*) FROM warnings WHERE delivery='accepted'").fetchone()[0] == 2
+
+
+def test_demo_login(signed_api, monkeypatch):
+    client = signed_api
+    token = client.post("/api/account/demo").json()["token"]
+    demo = {"Authorization": "Bearer " + token}
+    me = client.get("/api/account/me", headers=demo).json()
+    assert me["demo"] is True and me["configured"] == 0  # location is asked first
+    crops = client.get("/api/crops", headers=demo).json()
+    assert [c["profile"]["crop_id"] for c in crops] == ["crop-demo-001"]
+    assert client.get("/api/crops/crop-demo-001/loan", headers=demo).is_success
+
+    monkeypatch.setenv("TWILIO_MESSAGING_SERVICE_SID", "fake")
+    saved = client.post("/api/account/preferences", headers=demo,
+                        json={"latitude": 29, "longitude": 77.02, "sms": True}).json()
+    assert saved["configured"] == 1 and saved["sms"] == 0  # no real number to text
+
+    # A new demo sign-in asks for the location again.
+    again = {"Authorization": "Bearer " + client.post("/api/account/demo").json()["token"]}
+    assert client.get("/api/account/me", headers=again).json()["configured"] == 0
+    assert not client.get("/api/account/me", headers=farm(client, 1, 29)[0]).json()["demo"]
